@@ -67,7 +67,9 @@
   let timer = 0;
   let touched = false;
   let nudge = 0;
+  let demo = 0; // 1 opening, 2 holding, 3 closing
   let token = 0;
+  let now_ = 0;
 
   const inset = () => (W < 420 ? 20 : 26);
 
@@ -133,7 +135,7 @@
       T: 3.1, Tc: 2.1, ticks: [0.36, 0.64, 0.92, 2.2], ticksC: [0.55, 1.45, 1.75, 2.05],
       build() {
         const i = inset();
-        addPiece(0, 0, W, H, 'piece--panel').style.transformOrigin = `${W - i}px ${i}px`;
+        addPiece(0.5, 0.5, W - 1, H - 1, 'piece--panel').style.transformOrigin = `${W - i}px ${i}px`;
         [[W - i, H - i], [i, H - i], [i, i], [W - i, i]].forEach((p) => addScrew(p[0], p[1]));
         this.eq = (Math.atan2(W / 2 - i, H / 2 - i) * 180) / Math.PI;
       },
@@ -291,7 +293,7 @@
   }
   function label() {
     const j = JOBS[job];
-    btnText.textContent = open ? 'Put it back' : 'Take the cover off';
+    btnText.textContent = open ? 'Put it back' : 'See how it was built';
     cap.textContent = j.cap[open ? 1 : 0];
     root.classList.toggle('is-open', open);
     cover.setAttribute('aria-hidden', String(open));
@@ -305,7 +307,7 @@
       // not allowed here
     }
   }
-  function run(next, from) {
+  function run(next, from, done) {
     if (!pieces.length) build();
     cancelAnimationFrame(raf);
     open = next;
@@ -331,8 +333,10 @@
       if (t >= T) {
         nudge = 0;
         rest();
+        if (done) done();
         return;
       }
+      now_ = t;
       if (opening) kind.open(t);
       else kind.close(t);
       raf = requestAnimationFrame(frame);
@@ -359,6 +363,7 @@
     token += 1;
     const my = token;
     clearTimeout(timer);
+    root.classList.remove('is-invite');
     if (same) {
       if (auto && !open && !raf && !still.matches) timer = setTimeout(() => my === token && run(true), 200);
       return;
@@ -386,10 +391,13 @@
 
   // input
   function toggle() {
+    root.classList.remove('is-invite');
     touched = true;
     token += 1;
     clearTimeout(timer);
-    run(!open);
+    const f = from0;
+    from0 = 0;
+    run(!open, !open ? f : 0);
   }
   btn.addEventListener('click', toggle);
   let drag = null;
@@ -416,6 +424,70 @@
     drag.t = clamp((dx - 10) / (W * 0.8)) * kind.T;
     kind.open(drag.t);
   });
+  // plays once on its own so the visitor sees what the button does; any input stops it
+  const EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+  function endDemo(invite) {
+    EVENTS.forEach((n) => removeEventListener(n, stopDemo, true));
+    demo = 0;
+    cap.setAttribute('aria-live', 'polite');
+    if (invite) root.classList.add('is-invite');
+  }
+  function stopDemo(e) {
+    const was = demo;
+    endDemo(false);
+    touched = true;
+    clearTimeout(timer);
+    if (was === 3) return; // already going back on
+    cancelAnimationFrame(raf);
+    raf = 0;
+    open = false;
+    label();
+    const mine = e.target && e.target.closest && e.target.closest('[data-plate]');
+    let t = was === 2 ? kind.T : now_;
+    if (mine) {
+      from0 = t;
+      setTimeout(() => {
+        if (!raf && !drag && !open && from0) rewind0();
+      }, 400);
+      return;
+    }
+    rewind0();
+    function rewind0() {
+      const t0 = performance.now();
+      const base = t;
+      const f = (n) => {
+        t = base - (n - t0) / 160;
+        if (t <= 0) {
+          from0 = 0;
+          rest();
+          return;
+        }
+        kind.open(t);
+        raf = requestAnimationFrame(f);
+      };
+      root.classList.add('is-moving');
+      raf = requestAnimationFrame(f);
+    }
+  }
+  addEventListener('scroll', () => {
+    if (demo && demo !== 3 && box.getBoundingClientRect().bottom < 80) stopDemo({ target: null });
+  }, { passive: true });
+  let from0 = 0;
+  function startDemo() {
+    const r = box.getBoundingClientRect();
+    if (touched || open || raf || still.matches || document.hidden || document.querySelector('dialog[open]')) return;
+    if (JOBS[job].kind !== 'panel' || r.bottom < 160 || r.top > innerHeight - 120 || scrollY > 60) return;
+    cap.setAttribute('aria-live', 'off');
+    EVENTS.forEach((n) => addEventListener(n, stopDemo, { capture: true, passive: true }));
+    demo = 1;
+    run(true, 0, () => {
+      demo = 2;
+      timer = setTimeout(() => {
+        demo = 3;
+        run(false, 0, () => endDemo(true));
+      }, 1700);
+    });
+  }
   function drop(e) {
     const d = drag;
     drag = null;
@@ -463,6 +535,7 @@
 
   window.trustPlate = {
     select,
+    demo: () => demo,
     state: () => ({ job, open, moving: root.classList.contains('is-moving') }),
     at(way, t) {
       open = way === 'open';
@@ -476,20 +549,11 @@
   function start() {
     ready(cover).then(() => {
       under.loading = 'eager';
-      build();
-      if (still.matches) return;
-      timer = setTimeout(() => {
-        if (touched || open || raf || JOBS[job].kind !== 'panel') return;
-        const t0 = performance.now();
-        const f = (now) => {
-          const q = clamp((now - t0) / 700);
-          if (raf || open || !pieces.length) return;
-          nudge = 0.3 * inOut(q);
-          kind.open(0);
-          if (q < 1) requestAnimationFrame(f);
-        };
-        requestAnimationFrame(f);
-      }, 1800);
+      // the cover photo must have been painted before the pieces take its place
+      setTimeout(() => requestAnimationFrame(() => {
+        if (!kind) build();
+        if (!still.matches) timer = setTimeout(startDemo, 1300);
+      }), 500);
     });
   }
   if (document.readyState === 'complete') start();
