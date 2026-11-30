@@ -1,0 +1,38 @@
+
+:root {
+
+  --ink: #152733;
+  --red: #F42F2F;
+
+  --night: #0D1A23;
+  --drive: #D3191F;
+  --drive-hover: #B31218;
+  --drive-active: #990E14;
+  --lift: #FF6B61;
+  --primer: #E9EBE8;
+  --paper: #FFFFFF;
+  --steel: #5A6A75;
+  --mist: #9FB0BA;
+  --rule: #C9CFCF;
+  --rule-dark: #2B404E;
+
+  --sheath: #2E7A4D;
+  --lumber: #D2BFA5;
+
+  --muted-paper: #5A6A75;
+  --muted-primer: #52616B;
+  --muted-ink: #B3C1C9;
+  --muted-night: #9FB0BA;
+
+  --display: 'Red Hat Display', system-ui, sans-serif;
+  --text: 'Red Hat Text', system-ui, sans-serif;
+  --mono: 'Red Hat Mono', ui-monospace, monospace;
+
+  --thread: -14.7deg;
+  --radius: 4px;
+  --e-drive: cubic-bezier(.55, .05, .15, 1);
+  --e-seat: cubic-bezier(.3, 1.5, .5, 1);
+  --d-fast: 160ms;
+  --d: 420ms;
+  --d-turn: 900ms;
+}
